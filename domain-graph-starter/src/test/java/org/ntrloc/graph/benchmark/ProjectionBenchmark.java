@@ -257,6 +257,9 @@ class ProjectionBenchmark {
                         "filter", Map.of("type", "AND", "predicates", List.of(
                                 Map.of("type", "PROPERTY_VALUE", "propertyName", "quantity", "operator", "GREATER_THAN_OR_EQUAL", "value", "500"),
                                 Map.of("type", "PROPERTY_VALUE", "propertyName", "price", "operator", "LESS_THAN", "value", "250")))), total),
+                new Scenario("products: through a link", "/api/projection/collection", with(page, "filter",
+                        Map.of("type", "LINK", "link", SUPPLIERS, "predicate", Map.of("type", "LINKED_ITEM", "predicate",
+                                Map.of("type", "PROPERTY_VALUE", "propertyName", "region", "operator", "EQUALS", "value", "North")))), total),
                 new Scenario("products: with links", "/api/projection/collection",
                         with(page, "links", Map.of(SUPPLIERS, Map.of())), total),
                 new Scenario("products: with permissions", "/api/projection/collection",
@@ -298,7 +301,7 @@ class ProjectionBenchmark {
         for (Timing t : timings) {
             boolean admin = t.principal().equals("admin");
             long expected = switch (t.scenario()) {
-                case "products: filtered, sorted" -> -1;
+                case "products: filtered, sorted", "products: through a link" -> -1;
                 case "assets: cross-type" -> admin ? seeded.size().products() + seeded.size().parts() : seeded.visibleAssets();
                 case "product: item with links" -> 1;
                 default -> admin ? seeded.size().products() : seeded.visibleProducts();

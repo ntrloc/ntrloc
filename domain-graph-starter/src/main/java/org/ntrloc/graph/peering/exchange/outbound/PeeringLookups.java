@@ -28,6 +28,8 @@ import org.ntrloc.graph.inventory.item.RegisterStoreReader;
 import org.ntrloc.graph.configuration.schema.type.SchemaService;
 import org.ntrloc.graph.inventory.item.projection.DisplayBinaries;
 import org.ntrloc.graph.inventory.lang.AndPredicate;
+import org.ntrloc.graph.inventory.lang.LinkPredicate;
+import org.ntrloc.graph.inventory.lang.LinkedItemPredicate;
 import org.ntrloc.graph.inventory.item.projection.lang.CollectionProjectionSpec;
 import org.ntrloc.graph.inventory.item.projection.lang.DisplayBinary;
 import org.ntrloc.graph.inventory.item.projection.lang.LinkProjectionSpec;
@@ -215,6 +217,7 @@ public class PeeringLookups {
             case PropertyExistencePredicate exists -> List.of(exists.propertyName());
             case PropertyValuePredicate value -> List.of(value.propertyName());
             case StateValuePredicate _ -> throw new PeeringException(400, "Can't filter on states: they aren't lent");
+            case LinkPredicate _, LinkedItemPredicate _ -> throw new PeeringException(400, "Can't filter through links: they aren't lent");
         };
     }
 

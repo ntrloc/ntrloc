@@ -25,6 +25,8 @@ import org.ntrloc.graph.configuration.schema.view.admin.AdminItemDefinitionView;
 import org.ntrloc.graph.configuration.schema.view.admin.AdminPropertyDefinitionView;
 import org.ntrloc.graph.configuration.schema.view.admin.AdminSchemaView;
 import org.ntrloc.graph.inventory.lang.AndPredicate;
+import org.ntrloc.graph.inventory.lang.LinkPredicate;
+import org.ntrloc.graph.inventory.lang.LinkedItemPredicate;
 import org.ntrloc.graph.inventory.lang.NotPredicate;
 import org.ntrloc.graph.inventory.lang.OrPredicate;
 import org.ntrloc.graph.inventory.lang.Predicate;
@@ -244,6 +246,7 @@ public class ItemBinaries {
                 yield new BinaryLinkQuery.Condition.PropertyCompare(property.id(), comparison, p.value(), type);
             }
             case StateValuePredicate _ -> throw badRequest("Binary links have no states");
+            case LinkPredicate _, LinkedItemPredicate _ -> throw badRequest("A binary link's filter can't test links");
         };
     }
 

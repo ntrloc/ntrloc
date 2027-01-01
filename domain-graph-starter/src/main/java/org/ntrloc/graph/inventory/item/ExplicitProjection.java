@@ -285,6 +285,28 @@ public record ExplicitProjection(Set<UUID> itemTypeIds, Condition filter, Access
          * @param stateId the state
          */
         record InState(UUID stateMachineId, UUID stateId) implements Condition {}
+
+        /**
+         * The item has a visible link through the perspective (of the link type) that passes the condition, whose subject
+         * is the link: property conditions test the link's own properties, and LinkedItem its far end. Visible as the
+         * projection's LinkAccess says, the far item committed and not withheld.
+         *
+         * @param perspectiveId the perspective, on the item's side
+         * @param linkTypeId its link type, whose table holds the link's properties
+         * @param condition what the link must pass
+         */
+        record Link(UUID perspectiveId, UUID linkTypeId, Condition condition) implements Condition {}
+
+        /**
+         * Inside a Link: the item at its far end passes the condition for its type (each type resolved on its own, its
+         * own table); a far item of a type not given doesn't pass.
+         *
+         * @param byItemType the condition, by the far item's type
+         */
+        record LinkedItem(Map<UUID, Condition> byItemType) implements Condition {
+            /** Copies the map. */
+            public LinkedItem { byItemType = Map.copyOf(byItemType); }
+        }
     }
 
     /**

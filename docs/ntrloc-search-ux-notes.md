@@ -835,7 +835,32 @@ fact about an item's *links*, not about its properties, and every client (the de
 explicitly. No dotted property paths (`product.embargoed`) that quietly cross a link: properties and links stay
 distinct in the language, as they are in projections' `properties` and `links` (and §14's `aggregates`).
 
-**Proposed shape:** `LINK`: "has at least one link through this perspective such that…".
+**Agreed shape: composition, by changing subject** (the user, 2027-01-01; supersedes the fixed `linkWhere`/`item` slots
+below). `LINK` takes one `predicate` whose subject is the link: property predicates in it test the link's own
+properties, AND/OR/NOT combine as anywhere, and `LINKED_ITEM` moves the subject on to the item at the far end (its
+properties, states, and `LINK` again for another hop). No predicate: any such link. Everything in one `LINK` is about
+one link; facts about possibly different links are separate `LINK`s.
+
+```json
+{ "type": "LINK", "link": "contributors", "predicate": { "type": "AND", "predicates": [
+  { "type": "PROPERTY_VALUE", "propertyName": "role", "operator": "EQUALS", "value": "Translator" },
+  { "type": "LINKED_ITEM", "predicate": { "type": "PROPERTY_VALUE", "propertyName": "nationality", "operator": "EQUALS", "value": "French" } } ] } }
+```
+
+Each predicate is valid only about its own subject (`STATE_VALUE` and `LINK` about an item, `LINKED_ITEM` only inside a
+`LINK`), refused with a 400 that says so. This is the decision language's `StepToLink` / `StepToItem`.
+
+**Built** (2027-01-01): `LinkPredicate` / `LinkedItemPredicate` in `inventory.lang`; the engine resolves them per subject
+(`LINKED_ITEM` per far item type: the link's targets, their subtypes, a target trait's implementers) into
+`Condition.Link` / `Condition.LinkedItem`, which `RegisterQueryExecutor` compiles to correlated `EXISTS` with the
+projection's link access. A link property needs link-property read in some category, a far property property read in
+some category (as own properties: **the "to check" below is answered**, filtering is "readable in some category", not
+per item). Guards, binary filters and peering lookups refuse `LINK`. Tested in `LinkFilterIntegrationTest`. Benchmark
+`link-filters` against `aggregates-baseline`: "products: through a link" (supplier in North, 2,500 of 10,000 match)
+21 ms as admin, 33 ms as the restricted user; nothing else over threshold. Canvas: a criterion's property list has a
+group per link ("product ›": the linked item's properties, and the link's own marked "(link)"), one hop, not counted.
+
+**Proposed shape (superseded above):** `LINK`: "has at least one link through this perspective such that…".
 
 ```json
 { "type": "LINK", "link": "product",

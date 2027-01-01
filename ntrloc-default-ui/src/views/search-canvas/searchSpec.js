@@ -2,7 +2,7 @@
  * SPDX-FileCopyrightText: 2026 Ntrloc LLC and contributors
  * SPDX-License-Identifier: Apache-2.0
  */
-import { labelOf, leavesOf, treeOf } from './propertyTree'
+import { labelOf, leavesOf, propertyTree, treeOf } from './propertyTree'
 
 /** The operators a criterion offers, by property type. */
 export const OPERATORS = {
@@ -44,11 +44,35 @@ function pickedPredicate({ property, operator, picked }) {
   return { type: negated ? 'AND' : 'OR', predicates: each }
 }
 
+/** Between a link's name and what's tested across it, in a criterion's property ("product›embargoed"). */
+const ACROSS = '›'
+/** Before a path that's the link's own property ("contributors›link:role"), not the linked item's. */
+const OWN = 'link:'
+
+/**
+ * What a criterion's property names: a property of the item's own ({ path }), or across a link ({ link, path, onLink }:
+ * the linked item's property, or with onLink the link's own).
+ */
+export function criterionTarget(property) {
+  const at = property.indexOf(ACROSS)
+  if (at < 0) return { path: property }
+  const rest = property.slice(at + 1)
+  const onLink = rest.startsWith(OWN)
+  return { link: property.slice(0, at), path: onLink ? rest.slice(OWN.length) : rest, onLink }
+}
+
 function predicateOf(criterion) {
-  const { property, operator, value } = criterion
-  if (criterion.picked?.length > 0) return pickedPredicate(criterion)
-  if (operator === 'CONTAINS') return { type: 'PROPERTY_VALUE', propertyName: property, operator: 'LIKE', value: `%${value}%` }
-  return { type: 'PROPERTY_VALUE', propertyName: property, operator, value: String(value) }
+  const { operator, value } = criterion
+  const target = criterionTarget(criterion.property)
+  const test =
+    criterion.picked?.length > 0
+      ? pickedPredicate({ ...criterion, property: target.path })
+      : operator === 'CONTAINS'
+        ? { type: 'PROPERTY_VALUE', propertyName: target.path, operator: 'LIKE', value: `%${value}%` }
+        : { type: 'PROPERTY_VALUE', propertyName: target.path, operator, value: String(value) }
+  if (!target.link) return test
+  // Across a link: a LINK whose subject is the link; the linked item's property is tested through LINKED_ITEM.
+  return { type: 'LINK', link: target.link, predicate: target.onLink ? test : { type: 'LINKED_ITEM', predicate: test } }
 }
 
 /** What a criterion asks, for telling whether results still answer it. */
@@ -86,11 +110,30 @@ export const NO_SORT = { property: '', direction: 'ASC' }
 
 /**
  * A type as a search sees it: every property it can be searched or sorted by, nested ones by their dot-path (`name`)
- * with how to say it (`label`: "dimensions › height").
+ * with how to say it (`label`: "dimensions › height"); and what its criteria can test (`criteria`): those, then per
+ * link (given the schema) a group of the linked items' properties and the link's own, never counted (facets don't
+ * reach across links).
  */
-export function searchable(type) {
+export function searchable(type, schema) {
   if (!type) return null
-  return { name: type.name, properties: leavesOf(treeOf(type)).map((leaf) => ({ ...leaf.property, name: leaf.path, label: labelOf(leaf.path) })) }
+  const own = leavesOf(treeOf(type)).map((leaf) => ({ ...leaf.property, name: leaf.path, label: labelOf(leaf.path) }))
+  const across = Object.entries(type.links ?? {}).map(([link, definition]) => {
+    const far = schema?.items.find((t) => t.name === definition.targets?.[0])
+    const itemProperties = leavesOf(treeOf(far)).map((leaf) => ({
+      ...leaf.property,
+      facetable: false,
+      name: `${link}${ACROSS}${leaf.path}`,
+      label: `${link} › ${labelOf(leaf.path)}`,
+    }))
+    const linkProperties = leavesOf(propertyTree(definition.properties, definition.groups)).map((leaf) => ({
+      ...leaf.property,
+      facetable: false,
+      name: `${link}${ACROSS}${OWN}${leaf.path}`,
+      label: `${link} › ${labelOf(leaf.path)} (link)`,
+    }))
+    return { label: `${link} ›`, properties: [...itemProperties, ...linkProperties] }
+  })
+  return { name: type.name, properties: own, criteria: [{ label: null, properties: own }, ...across.filter((g) => g.properties.length > 0)] }
 }
 
 /** The order a search of this type starts in: the user's default for it (settings.search.sorts), if the type still has that property. */

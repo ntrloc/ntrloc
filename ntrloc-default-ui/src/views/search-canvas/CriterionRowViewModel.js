@@ -18,7 +18,8 @@ export function useCriterionRowViewModel({ criterion, criteria, type, onChange }
   const [counts, setCounts] = useState(null)
   const [booleanCounts, setBooleanCounts] = useState({})
   const { sandboxId, key } = useWorkspace()
-  const property = type.properties.find((p) => p.name === criterion.property)
+  const choices = type.criteria.flatMap((group) => group.properties)
+  const property = choices.find((p) => p.name === criterion.property)
   const isBoolean = property?.type === 'BOOLEAN'
   const facetable = property?.facetable === true
   const picked = criterion.picked ?? []
@@ -49,7 +50,7 @@ export function useCriterionRowViewModel({ criterion, criteria, type, onChange }
   }, [open, rowRef])
 
   function chooseProperty(name) {
-    const next = type.properties.find((p) => p.name === name)
+    const next = choices.find((p) => p.name === name)
     onChange({ property: name, operator: operatorsFor(next?.type)[0][0], value: '', picked: [] })
     setCounts(null)
   }

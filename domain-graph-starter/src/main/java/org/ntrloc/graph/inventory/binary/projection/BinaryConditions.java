@@ -17,6 +17,8 @@ import org.ntrloc.graph.sql.Comparison;
 import org.ntrloc.graph.sql.ValueType;
 import org.ntrloc.graph.configuration.schema.PropertyType;
 import org.ntrloc.graph.inventory.lang.AndPredicate;
+import org.ntrloc.graph.inventory.lang.LinkPredicate;
+import org.ntrloc.graph.inventory.lang.LinkedItemPredicate;
 import org.ntrloc.graph.inventory.lang.NotPredicate;
 import org.ntrloc.graph.inventory.lang.OrPredicate;
 import org.ntrloc.graph.inventory.lang.Predicate;
@@ -52,6 +54,7 @@ final class BinaryConditions {
                 yield new Condition.PropertyCompare(property.id(), comparison, p.value(), type);
             }
             case StateValuePredicate _ -> throw new IllegalArgumentException("Binaries have no states");
+            case LinkPredicate _, LinkedItemPredicate _ -> throw new IllegalArgumentException("A binary's filter can't test item links");
         };
     }
 

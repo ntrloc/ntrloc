@@ -18,6 +18,8 @@ import org.ntrloc.graph.inventory.item.projection.lang.ProjectionResult;
 import org.ntrloc.graph.inventory.item.projection.lang.RangeFacetFilter;
 import org.ntrloc.graph.inventory.item.projection.lang.TermsFacetFilter;
 import org.ntrloc.graph.inventory.lang.AndPredicate;
+import org.ntrloc.graph.inventory.lang.LinkPredicate;
+import org.ntrloc.graph.inventory.lang.LinkedItemPredicate;
 import org.ntrloc.graph.inventory.lang.NotPredicate;
 import org.ntrloc.graph.inventory.lang.OrPredicate;
 import org.ntrloc.graph.inventory.lang.Predicate;
@@ -53,6 +55,8 @@ import org.ntrloc.graph.configuration.schema.view.admin.AdminItemLinkPerspective
 import org.ntrloc.graph.configuration.schema.view.admin.AdminPropertyDefinitionView;
 import org.ntrloc.graph.configuration.schema.view.admin.AdminPropertyGroupView;
 import org.ntrloc.graph.configuration.schema.view.admin.AdminSchemaView;
+import org.ntrloc.graph.configuration.schema.view.TargetEntityView;
+import org.ntrloc.graph.configuration.schema.PropertyCardinality;
 import org.ntrloc.graph.configuration.schema.view.admin.AdminStateMachineView;
 import org.ntrloc.graph.configuration.schema.view.admin.AdminStateView;
 import org.ntrloc.graph.configuration.schema.view.admin.AdminTransitionView;
@@ -1437,24 +1441,108 @@ public class ItemProjectionEngine {
      * (a request error otherwise). RegisterStore compiles the result.
      */
     private Condition toCondition(@Nullable Predicate predicate, UUID itemTypeId, UserGrantsView permissions) {
-        if (predicate == null) return Condition.All.INSTANCE;
+        return predicate == null ? Condition.All.INSTANCE : toCondition(predicate, new FilterSubject.OfItem(itemTypeId), permissions);
+    }
+
+    /** What a filter's predicate is about: an item of a type, or inside a LINK, a link reached through a perspective. */
+    private sealed interface FilterSubject {
+        record OfItem(UUID itemTypeId) implements FilterSubject {}
+
+        record OfLink(AdminItemLinkPerspectiveView perspective) implements FilterSubject {}
+    }
+
+    private Condition toCondition(Predicate predicate, FilterSubject subject, UserGrantsView permissions) {
         return switch (predicate) {
-            case AndPredicate and -> new Condition.And(and.predicates().stream().map(p -> toCondition(p, itemTypeId, permissions)).toList());
-            case OrPredicate or -> new Condition.Or(or.predicates().stream().map(p -> toCondition(p, itemTypeId, permissions)).toList());
-            case NotPredicate not -> new Condition.Not(toCondition(not.predicate(), itemTypeId, permissions));
-            case PropertyExistencePredicate p -> new Condition.PropertyExists(readablePropertyId(itemTypeId, p.propertyName(), permissions));
+            case AndPredicate and -> new Condition.And(and.predicates().stream().map(p -> toCondition(p, subject, permissions)).toList());
+            case OrPredicate or -> new Condition.Or(or.predicates().stream().map(p -> toCondition(p, subject, permissions)).toList());
+            case NotPredicate not -> new Condition.Not(toCondition(not.predicate(), subject, permissions));
+            case PropertyExistencePredicate p -> new Condition.PropertyExists(filterProperty(subject, p.propertyName(), permissions).id());
             case PropertyValuePredicate p -> {
-                AdminPropertyDefinitionView property = resolveProperty(itemTypeId, p.propertyName());
-                requirePropertyReadableByAnyCategory(permissions, property.id(), p.propertyName());
+                AdminPropertyDefinitionView property = filterProperty(subject, p.propertyName(), permissions);
                 Comparison comparison = p.operator().comparison();
-                yield new Condition.PropertyCompare(property.id(), comparison, p.value(), comparedAs(comparison, property, p),
-                        inUse.mayHoldList(property.id(), property.cardinality()));
+                boolean mayHoldList = subject instanceof FilterSubject.OfItem ? inUse.mayHoldList(property.id(), property.cardinality())
+                        : property.cardinality() != PropertyCardinality.SINGLE;
+                yield new Condition.PropertyCompare(property.id(), comparison, p.value(), comparedAs(comparison, property, p), mayHoldList);
             }
             case StateValuePredicate p -> {
+                UUID itemTypeId = itemTypeOf(subject, "STATE_VALUE");
                 UUID stateMachineId = schemaService.resolveStateMachineId(itemTypeId, p.stateMachineName());
                 yield new Condition.InState(stateMachineId, schemaService.resolveStateId(stateMachineId, p.stateName()));
             }
+            case LinkPredicate p -> linkCondition(p, itemTypeOf(subject, "LINK"), permissions);
+            case LinkedItemPredicate p -> {
+                if (!(subject instanceof FilterSubject.OfLink link)) throw new IllegalArgumentException("LINKED_ITEM only inside a LINK");
+                yield linkedItemCondition(p, link.perspective(), permissions);
+            }
         };
+    }
+
+    private static UUID itemTypeOf(FilterSubject subject, String predicate) {
+        if (subject instanceof FilterSubject.OfItem item) return item.itemTypeId();
+        throw new IllegalArgumentException(predicate + " tests an item, not a link: inside a LINK, use LINKED_ITEM to test the item it reaches");
+    }
+
+    /** A property the subject has, which the caller may read in some category (an item's, or a link's own). */
+    private AdminPropertyDefinitionView filterProperty(FilterSubject subject, String propertyName, UserGrantsView permissions) {
+        return switch (subject) {
+            case FilterSubject.OfItem item -> {
+                AdminPropertyDefinitionView property = resolveProperty(item.itemTypeId(), propertyName);
+                requirePropertyReadableByAnyCategory(permissions, property.id(), propertyName);
+                yield property;
+            }
+            case FilterSubject.OfLink link -> {
+                PropertyRoot root = rootPropertiesForLinkType(link.perspective().linkId());
+                AdminPropertyDefinitionView property = resolvePropertyPath(root.properties(), root.groups(), propertyName.split("\\."), propertyName);
+                if (!permissions.isAdmin() && permissions.linkPropertyReadGrantsByCategory().values().stream().noneMatch(ids -> ids.contains(property.id()))) {
+                    throw new IllegalArgumentException("Not permitted to filter on link property: " + propertyName);
+                }
+                yield property;
+            }
+        };
+    }
+
+    /** The item has such a link: through each perspective the type has by that name, any of them. */
+    private Condition linkCondition(LinkPredicate link, UUID itemTypeId, UserGrantsView permissions) {
+        List<AdminItemLinkPerspectiveView> perspectives = linkPerspectivesForItemType(itemTypeId).getOrDefault(link.link(), List.of());
+        if (perspectives.isEmpty()) throw new IllegalArgumentException("No link '" + link.link() + "' on " + itemTypeName(itemTypeId));
+        List<Condition> each = perspectives.stream()
+                .map(perspective -> (Condition) new Condition.Link(perspective.id(), perspective.linkId(), link.predicate() == null
+                        ? Condition.All.INSTANCE : toCondition(link.predicate(), new FilterSubject.OfLink(perspective), permissions)))
+                .toList();
+        return each.size() == 1 ? each.getFirst() : new Condition.Or(each);
+    }
+
+    /**
+     * The far item passes the predicate, resolved for each type it may be (the link's targets, their subtypes, a target
+     * trait's implementers); a type on which it doesn't resolve can't pass. On none, its first problem is the answer.
+     */
+    private Condition linkedItemCondition(LinkedItemPredicate linked, AdminItemLinkPerspectiveView perspective, UserGrantsView permissions) {
+        Map<UUID, Condition> byItemType = new HashMap<>();
+        IllegalArgumentException problem = null;
+        for (UUID itemTypeId : farItemTypeIds(perspective)) {
+            try {
+                byItemType.put(itemTypeId, toCondition(linked.predicate(), new FilterSubject.OfItem(itemTypeId), permissions));
+            } catch (IllegalArgumentException e) {
+                if (problem == null) problem = e;
+            }
+        }
+        if (byItemType.isEmpty() && problem != null) throw problem;
+        return new Condition.LinkedItem(byItemType);
+    }
+
+    /** The concrete item types a link's far end may be. */
+    private Set<UUID> farItemTypeIds(AdminItemLinkPerspectiveView perspective) {
+        AdminSchemaView schema = schemaService.getAdminSchema();
+        Set<UUID> ids = new HashSet<>();
+        for (TargetEntityView target : perspective.targets()) {
+            schema.items().stream().filter(i -> i.name().equals(target.name())).findFirst()
+                    .ifPresentOrElse(item -> ids.addAll(schemaService.resolveSupertypeInclusiveItemTypeIds(item.id())),
+                            () -> schema.traits().stream().filter(t -> t.name().equals(target.name())).findFirst()
+                                    .ifPresent(trait -> ids.addAll(schemaService.resolveTraitImplementerItemTypeIds(trait.id()))));
+        }
+        Set<UUID> concrete = schema.items().stream().filter(i -> !i.abstractType()).map(AdminItemDefinitionView::id).collect(Collectors.toSet());
+        ids.retainAll(concrete);
+        return ids;
     }
 
     private UUID readablePropertyId(UUID itemTypeId, String propertyName, UserGrantsView permissions) {

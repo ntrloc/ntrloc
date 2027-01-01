@@ -10,7 +10,8 @@ import { useRef } from 'react'
 import { useCriterionRowViewModel } from './CriterionRowViewModel'
 
 /**
- * One criterion: a property, an operator, a value. The value is typed in (and run with Go), or, for a facetable
+ * One criterion: a property (the item's own, or across a link: the linked item's, or the link's own), an operator, a
+ * value. The value is typed in (and run with Go), or, for a facetable
  * property, picked from its values with how many items each gives under the other criteria: as many as wanted, any of
  * them matching, each pick or unpick searching again straight away. onChange(change, now) asks for that immediate
  * search. Counts are never asked for on a property that isn't facetable: the server refuses them.
@@ -29,11 +30,20 @@ function CriterionRowView({ criterion, criteria, type, onChange, onRemove }) {
     <criterion-row ref={rowRef}>
       <criterion-line>
         <Select value={criterion.property} onChange={(e) => vm.chooseProperty(e.target.value)} aria-label="Property">
-          {type.properties.map((p) => (
-            <option key={p.name} value={p.name}>
-              {p.label ?? p.name}
-            </option>
-          ))}
+          {type.criteria.map((group) => {
+            const options = group.properties.map((p) => (
+              <option key={p.name} value={p.name}>
+                {p.label ?? p.name}
+              </option>
+            ))
+            return group.label ? (
+              <optgroup key={group.label} label={group.label}>
+                {options}
+              </optgroup>
+            ) : (
+              options
+            )
+          })}
         </Select>
         <Select value={criterion.operator} onChange={(e) => onChange({ operator: e.target.value }, picked.length > 0)} aria-label="Operator">
           {vm.operators.map(([value, label]) => (

@@ -50,6 +50,7 @@ public final class PredicateEvaluator {
                 Object actual = propsByName.get(p.propertyName());
                 yield actual != null && compare(actual, p.operator(), p.value());
             }
+            case LinkPredicate _, LinkedItemPredicate _ -> throw new IllegalArgumentException("A guard can't test links");
         };
     }
 

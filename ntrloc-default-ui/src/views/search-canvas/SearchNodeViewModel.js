@@ -40,7 +40,7 @@ export function useSearchNodeViewModel(schema, scrollRef) {
   const { settings } = useSettings()
   const ranIn = useRef(key)
 
-  const type = searchable(types.find((t) => t.name === itemType))
+  const type = searchable(types.find((t) => t.name === itemType), schema)
   const stale = run && run.key !== runKey(itemType, criteria)
   const resultSchemaType = run ? types.find((t) => t.name === run.itemType) : null
   const resultType = searchable(resultSchemaType)

@@ -90,7 +90,7 @@ public class RegisterQueryExecutor {
     public CollectionProjectionResult project(ExplicitProjection projection) {
         List<UUID> itemTypeIds = List.copyOf(projection.itemTypeIds());
         SqlFragment withheld = projection.withhold() ? new SqlFragment(WithheldItems.notWithheld("ri"), Map.of()) : SqlFragment.empty();
-        Where where = new Where(combine(filterClause(projection.filter()), withheld), t -> accessClause(projection.access(), t, projection.categories()));
+        Where where = new Where(combine(filterClause(projection.filter(), projection.linkAccess(), projection.categories()), withheld), t -> accessClause(projection.access(), t, projection.categories()));
         SqlFragment allTermsFilters = termsFiltersClause(projection.termsFilters());
 
         Counts counts = null;
@@ -169,7 +169,7 @@ public class RegisterQueryExecutor {
      * through each perspective the selection nests under, the target's own links.
      */
     private Map<UUID, Map<UUID, List<LinkProjectionResult>>> links(List<UUID> sourceIds, LinkSelection selection, LinkAccess access, CategorySource categories) {
-        SqlFragment visibility = linkVisibility(access, categories);
+        SqlFragment visibility = linkVisibility(access, categories, "ri_mine", "rilp_mine", "ri_other");
         Map<String, Object> params = new HashMap<>(visibility.params());
         params.put("sourceIds", sourceIds);
         String perspectiveFilter = "";
@@ -259,7 +259,7 @@ public class RegisterQueryExecutor {
      * @return the counts, by perspective id
      */
     public Map<UUID, Integer> countLinks(UUID itemId, LinkAccess access, CategorySource categories) {
-        SqlFragment visibility = linkVisibility(access, categories);
+        SqlFragment visibility = linkVisibility(access, categories, "ri_mine", "rilp_mine", "ri_other");
         Map<String, Object> params = new HashMap<>(visibility.params());
         params.put("itemId", itemId);
         Map<UUID, Integer> counts = new HashMap<>();
@@ -315,10 +315,10 @@ public class RegisterQueryExecutor {
     }
 
     /**
-     * LinkAccess as "AND ..." clauses over the link query's aliases: ri_mine (source item), rilp_mine (the perspective
-     * followed) and ri_other (target item). An item of a type the sandbox holds is judged by the sandbox's categories.
+     * LinkAccess as "AND ..." clauses over a link query's aliases: source (the item's register row), followed (the
+     * perspective row followed) and far (the far item's register row). An item of a type the sandbox holds is judged by the sandbox's categories.
      */
-    private SqlFragment linkVisibility(LinkAccess access, CategorySource categories) {
+    private static SqlFragment linkVisibility(LinkAccess access, CategorySource categories, String source, String followed, String far) {
         return switch (access) {
             case LinkAccess.Unrestricted _ -> SqlFragment.empty();
             case LinkAccess.Granted g -> {
@@ -332,15 +332,15 @@ public class RegisterQueryExecutor {
                     params.put("linkReadPerspective_" + i, perspectiveId);
                 }));
                 String pairList = String.join(", ", pairs);
-                String liveSource = "EXISTS (SELECT 1 FROM register_item_category source_category WHERE source_category.register_item_id = ri_mine.id"
-                        + " AND (source_category.category_id, rilp_mine.perspective_id) IN (" + pairList + "))";
+                String liveSource = "EXISTS (SELECT 1 FROM register_item_category source_category WHERE source_category.register_item_id = " + source + ".id"
+                        + " AND (source_category.category_id, " + followed + ".perspective_id) IN (" + pairList + "))";
                 if (pairs.isEmpty()) {
                     clauses.add(AND_FALSE);
                 } else if (categories instanceof CategorySource.Sandbox sandbox && sandbox.holdsAny()) {
-                    clauses.add("AND ((ri_mine.item_type_id NOT IN (:heldItemTypeIds) AND " + liveSource + ")"
-                            + " OR (ri_mine.item_type_id IN (:heldItemTypeIds) AND EXISTS (SELECT 1 FROM sandbox_item_category source_category"
-                            + " WHERE source_category.sandbox_id = :categorySandboxId AND source_category.item_id = ri_mine.item_id"
-                            + " AND (source_category.category_id, rilp_mine.perspective_id) IN (" + pairList + "))))");
+                    clauses.add("AND ((" + source + ".item_type_id NOT IN (:heldItemTypeIds) AND " + liveSource + ")"
+                            + " OR (" + source + ".item_type_id IN (:heldItemTypeIds) AND EXISTS (SELECT 1 FROM sandbox_item_category source_category"
+                            + " WHERE source_category.sandbox_id = :categorySandboxId AND source_category.item_id = " + source + ".item_id"
+                            + " AND (source_category.category_id, " + followed + ".perspective_id) IN (" + pairList + "))))");
                     params.put(PARAM_HELD_ITEM_TYPE_IDS, sandbox.heldItemTypeIds());
                     params.put(PARAM_CATEGORY_SANDBOX_ID, sandbox.sandboxId());
                 } else {
@@ -349,15 +349,15 @@ public class RegisterQueryExecutor {
                 if (g.readableTargetItemTypeIds().isEmpty()) {
                     clauses.add(AND_FALSE);
                 } else {
-                    clauses.add("AND ri_other.item_type_id IN (:readableTargetItemTypeIds)");
+                    clauses.add("AND " + far + ".item_type_id IN (:readableTargetItemTypeIds)");
                     params.put("readableTargetItemTypeIds", g.readableTargetItemTypeIds());
                 }
-                String liveTarget = "ri_other.id IN (SELECT register_item_id FROM register_item_category WHERE category_id IN (:targetItemReadCategoryIds))";
+                String liveTarget = "" + far + ".id IN (SELECT register_item_id FROM register_item_category WHERE category_id IN (:targetItemReadCategoryIds))";
                 if (g.targetItemReadCategoryIds().isEmpty()) {
                     clauses.add(AND_FALSE);
                 } else if (categories instanceof CategorySource.Sandbox sandbox && sandbox.holdsAny()) {
-                    clauses.add("AND ((ri_other.item_type_id NOT IN (:heldItemTypeIds) AND " + liveTarget + ")"
-                            + " OR (ri_other.item_type_id IN (:heldItemTypeIds) AND ri_other.item_id IN (SELECT item_id FROM sandbox_item_category"
+                    clauses.add("AND ((" + far + ".item_type_id NOT IN (:heldItemTypeIds) AND " + liveTarget + ")"
+                            + " OR (" + far + ".item_type_id IN (:heldItemTypeIds) AND " + far + ".item_id IN (SELECT item_id FROM sandbox_item_category"
                             + " WHERE sandbox_id = :categorySandboxId AND category_id IN (:targetItemReadCategoryIds))))");
                     params.put("targetItemReadCategoryIds", g.targetItemReadCategoryIds());
                     params.put(PARAM_HELD_ITEM_TYPE_IDS, sandbox.heldItemTypeIds());
@@ -513,9 +513,9 @@ public class RegisterQueryExecutor {
      * The filter as an "AND ..." clause (or nothing), over the aliases ri (register_item) and rt (the item type's
      * properties table).
      */
-    private SqlFragment filterClause(Condition filter) {
+    private SqlFragment filterClause(Condition filter, LinkAccess linkAccess, CategorySource categories) {
         if (filter == Condition.All.INSTANCE) return SqlFragment.empty();
-        SqlFragment condition = compile(filter, new AtomicInteger());
+        SqlFragment condition = compile(filter, new Subject.Item("ri", "rt"), new Compiling(linkAccess, categories, new AtomicInteger()));
         return new SqlFragment("AND " + condition.sql(), condition.params());
     }
 
@@ -537,33 +537,112 @@ public class RegisterQueryExecutor {
         };
     }
 
-    /** A boolean SQL expression. An empty And is true and an empty Or is false, as in logic. */
-    private SqlFragment compile(Condition condition, AtomicInteger paramCounter) {
+    /**
+     * Whose columns a condition reads: an item's (its register_item row, and its type's table with its properties and
+     * states), or inside a Link, the link's (its type's table) and the far item's register row.
+     */
+    private sealed interface Subject {
+        record Item(String row, String table) implements Subject {}
+
+        record Link(String table, String farRow) implements Subject {}
+    }
+
+    /** What compiling a filter needs throughout: which links may be seen through, and a counter for unique names. */
+    private record Compiling(LinkAccess linkAccess, CategorySource categories, AtomicInteger counter) {
+        String next(String prefix) {
+            return prefix + counter.getAndIncrement();
+        }
+    }
+
+    /** A boolean SQL expression over the subject. An empty And is true and an empty Or is false, as in logic. */
+    private SqlFragment compile(Condition condition, Subject subject, Compiling c) {
         return switch (condition) {
             case Condition.All _ -> new SqlFragment("TRUE", Map.of());
-            case Condition.ItemIdIs c -> {
-                String param = PARAM_COND_PREFIX + paramCounter.getAndIncrement();
-                yield new SqlFragment("ri.item_id = :" + param, Map.of(param, c.itemId()));
+            case Condition.ItemIdIs i -> {
+                String param = c.next(PARAM_COND_PREFIX);
+                yield new SqlFragment(item(subject, i).row() + ".item_id = :" + param, Map.of(param, i.itemId()));
             }
-            case Condition.And c -> join(c.conditions(), " AND ", "TRUE", paramCounter);
-            case Condition.Or c -> join(c.conditions(), " OR ", "FALSE", paramCounter);
-            case Condition.Not c -> {
-                SqlFragment child = compile(c.condition(), paramCounter);
+            case Condition.And a -> join(a.conditions(), " AND ", "TRUE", subject, c);
+            case Condition.Or o -> join(o.conditions(), " OR ", "FALSE", subject, c);
+            case Condition.Not n -> {
+                SqlFragment child = compile(n.condition(), subject, c);
                 yield new SqlFragment("NOT (" + child.sql() + ")", child.params());
             }
-            case Condition.PropertyExists c -> JsonbProperties.exists(RT_PROPERTIES, c.propertyId());
-            case Condition.PropertyCompare c when c.mayHoldList() -> JsonbProperties.compareMaybeList(RT_PROPERTIES, c.propertyId(),
-                    c.comparison(), PARAM_COND_PREFIX + paramCounter.getAndIncrement(), c.value(), c.type());
-            case Condition.PropertyCompare c -> JsonbProperties.compare(RT_PROPERTIES, c.propertyId(), c.comparison(),
-                    PARAM_COND_PREFIX + paramCounter.getAndIncrement(), c.value(), c.type());
-            case Condition.InState c -> new SqlFragment(
-                    "(rt.states::jsonb)->'" + c.stateMachineId() + "'->>'" + STATE_CURRENT_STATE_ID + "' = '" + c.stateId() + "'", Map.of());
+            case Condition.PropertyExists e -> JsonbProperties.exists(properties(subject), e.propertyId());
+            case Condition.PropertyCompare p when p.mayHoldList() -> JsonbProperties.compareMaybeList(properties(subject), p.propertyId(),
+                    p.comparison(), c.next(PARAM_COND_PREFIX), p.value(), p.type());
+            case Condition.PropertyCompare p -> JsonbProperties.compare(properties(subject), p.propertyId(), p.comparison(),
+                    c.next(PARAM_COND_PREFIX), p.value(), p.type());
+            case Condition.InState i -> new SqlFragment(
+                    "(" + item(subject, i).table() + ".states::jsonb)->'" + i.stateMachineId() + "'->>'" + STATE_CURRENT_STATE_ID + "' = '"
+                            + i.stateId() + "'", Map.of());
+            case Condition.Link l -> link(l, item(subject, l), c);
+            case Condition.LinkedItem l -> linkedItem(l, subject, c);
         };
     }
 
-    private SqlFragment join(List<Condition> conditions, String operator, String whenEmpty, AtomicInteger paramCounter) {
+    private static Subject.Item item(Subject subject, Condition condition) {
+        if (subject instanceof Subject.Item item) return item;
+        throw new IllegalArgumentException(condition.getClass().getSimpleName() + " tests an item, not a link");
+    }
+
+    private static String properties(Subject subject) {
+        return switch (subject) {
+            case Subject.Item i -> i.table() + ".properties";
+            case Subject.Link l -> l.table() + ".properties";
+        };
+    }
+
+    /**
+     * An EXISTS over the item's visible links through the perspective: as links() reads them (every row committed, the
+     * link visible, its far item not withheld), with the link's own properties for the condition, whose subject is the
+     * link.
+     */
+    private SqlFragment link(Condition.Link link, Subject.Item from, Compiling c) {
+        String n = c.next("");
+        String followed = "link_mine_" + n;
+        String row = "link_" + n;
+        String other = "link_other_" + n;
+        String far = "link_far_" + n;
+        String table = "link_properties_" + n;
+        String perspective = "linkPerspective_" + n;
+        SqlFragment visibility = linkVisibility(c.linkAccess(), c.categories(), from.row(), followed, far);
+        SqlFragment test = compile(link.condition(), new Subject.Link(table, far), c);
+        Map<String, Object> params = new HashMap<>(visibility.params());
+        params.putAll(test.params());
+        params.put(perspective, link.perspectiveId());
+        return new SqlFragment("""
+                EXISTS (SELECT 1 FROM register_item_item_link_perspective %1$s
+                    JOIN register_item_item_link %2$s ON %2$s.id = %1$s.register_link_id AND %2$s.state = 'COMMITTED'
+                    JOIN register_item_item_link_perspective %3$s ON %3$s.register_link_id = %2$s.id AND %3$s.id != %1$s.id
+                    JOIN register_item %4$s ON %4$s.id = %3$s.register_item_id AND %4$s.state = 'COMMITTED'
+                    LEFT JOIN %5$s %6$s ON %6$s.register_link_id = %2$s.id
+                    WHERE %1$s.register_item_id = %7$s.id AND %1$s.perspective_id = :%8$s
+                      %9$s
+                      %10$s
+                      AND (%11$s))""".formatted(followed, row, other, far, RegisterStore.linkTableNameFor(link.linkTypeId()), table,
+                from.row(), perspective, visibility.sql(), WithheldItems.notWithheld(far), test.sql()), params);
+    }
+
+    /** The far item passes its type's condition: one EXISTS over its type's table per type, any of them. */
+    private SqlFragment linkedItem(Condition.LinkedItem linked, Subject subject, Compiling c) {
+        if (!(subject instanceof Subject.Link link)) throw new IllegalArgumentException("LinkedItem tests a link's far end, inside a Link");
+        List<SqlFragment> branches = new ArrayList<>();
+        linked.byItemType().forEach((itemTypeId, condition) -> {
+            String table = c.next("linked_item_");
+            String type = c.next("linkedItemType_");
+            SqlFragment test = compile(condition, new Subject.Item(link.farRow(), table), c);
+            Map<String, Object> params = new HashMap<>(test.params());
+            params.put(type, itemTypeId);
+            branches.add(new SqlFragment("(%1$s.item_type_id = :%2$s AND EXISTS (SELECT 1 FROM %3$s %4$s WHERE %4$s.register_item_id = %1$s.id AND (%5$s)))"
+                    .formatted(link.farRow(), type, RegisterStore.tableNameFor(itemTypeId), table, test.sql()), params));
+        });
+        return JsonbProperties.join(branches, " OR ", "FALSE");
+    }
+
+    private SqlFragment join(List<Condition> conditions, String operator, String whenEmpty, Subject subject, Compiling c) {
         List<SqlFragment> parts = new ArrayList<>();
-        for (Condition child : conditions) parts.add(compile(child, paramCounter));
+        for (Condition child : conditions) parts.add(compile(child, subject, c));
         return JsonbProperties.join(parts, operator, whenEmpty);
     }
 
