@@ -70,9 +70,9 @@ final class SsoBrowser {
     HttpResponse<String> signInLocally(String email, String password) {
         get(loadBalancer.resolve("/login").toString());
         String token = cookies.getCookieStore().get(loadBalancer).stream()
-                .filter(cookie -> cookie.getName().equals("XSRF-TOKEN"))
+                .filter(cookie -> cookie.getName().equals(ClusterIntegrationTest.CLUSTER.csrfCookieName()))
                 .map(HttpCookie::getValue)
-                .findFirst().orElseThrow(() -> new AssertionError("ntrloc set no XSRF-TOKEN cookie"));
+                .findFirst().orElseThrow(() -> new AssertionError("ntrloc set no CSRF cookie"));
         return post(loadBalancer.resolve("/login").toString(),
                 "username=" + encode(email) + "&password=" + encode(password) + "&_csrf=" + encode(token));
     }
@@ -97,7 +97,7 @@ final class SsoBrowser {
     /** ntrloc's session cookie, as the browser holds it for this URL. */
     Optional<String> session(String url) {
         return cookies.getCookieStore().get(URI.create(url)).stream()
-                .filter(cookie -> cookie.getName().equals("SESSION"))
+                .filter(cookie -> cookie.getName().equals(ClusterIntegrationTest.CLUSTER.sessionCookieName()))
                 .map(HttpCookie::getValue)
                 .findFirst();
     }

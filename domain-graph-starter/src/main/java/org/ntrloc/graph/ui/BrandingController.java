@@ -10,7 +10,8 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * Which system this is and which environment, for the UIs' headers: they're static assets, so they ask for it
+ * Which system this is and which environment, for the UIs' headers, and the name of its CSRF cookie: they're static
+ * assets, so they ask for it
  * (LoginController, which is server-rendered, puts it in directly). Any signed-in user may.
  */
 @RestController
@@ -22,8 +23,9 @@ public class BrandingController {
      *
      * @param name the system's name
      * @param environment the environment it runs in
+     * @param csrfCookie the cookie holding the CSRF token, which every write sends back as X-XSRF-TOKEN
      */
-    public record BrandingView(String name, String environment) {}
+    public record BrandingView(String name, String environment, String csrfCookie) {}
 
     private final SystemIdentity identity;
 
@@ -38,6 +40,6 @@ public class BrandingController {
 
     @GetMapping
     BrandingView branding() {
-        return new BrandingView(identity.name(), identity.environment());
+        return new BrandingView(identity.name(), identity.environment(), identity.csrfCookieName());
     }
 }

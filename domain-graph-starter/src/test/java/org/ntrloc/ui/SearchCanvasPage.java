@@ -5,7 +5,6 @@
 package org.ntrloc.ui;
 
 import java.nio.file.Path;
-import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 
@@ -322,7 +321,7 @@ class SearchCanvasPage {
     }
 
     private WebDriverWait await() {
-        return new WebDriverWait(driver, Duration.ofSeconds(15));
+        return UiWait.of(driver);
     }
 
     /** A search and its results. */

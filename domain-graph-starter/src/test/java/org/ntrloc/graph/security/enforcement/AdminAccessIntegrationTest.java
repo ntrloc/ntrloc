@@ -55,7 +55,7 @@ class AdminAccessIntegrationTest extends AbstractIntegrationTest {
 
     /** Signs in through the real /login form and returns the resulting session cookie. */
     private ResponseCookie logIn(String email) {
-        ResponseCookie session = BrowserSession.submitSignIn(webTestClient, email, PASSWORD).getResponseCookies().getFirst("SESSION");
+        ResponseCookie session = BrowserSession.submitSignIn(webTestClient, email, PASSWORD).getResponseCookies().getFirst(BrowserSession.SESSION_COOKIE);
         assertThat(session).isNotNull();
         return session;
     }

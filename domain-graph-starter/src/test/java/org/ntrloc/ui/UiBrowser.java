@@ -26,7 +26,6 @@ import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -112,27 +111,50 @@ public final class UiBrowser {
         driver = remote;
     }
 
+    private UiBrowser(UiBrowser window, int port) {
+        this.port = port;
+        Testcontainers.exposeHostPorts(port);
+        this.driver = window.driver;
+    }
+
+    /**
+     * This same browser, with its cookies, pointed at the server on another port. Each system names its cookies for
+     * itself (SystemIdentity), so the browser stays signed in to both.
+     *
+     * @param otherPort the other server's port
+     * @return the browser, at that server
+     */
+    public UiBrowser at(int otherPort) {
+        return new UiBrowser(this, otherPort);
+    }
+
     public WebDriver driver() {
         return driver;
     }
 
     /**
      * Signs out from whatever ntrloc page is open, as the UIs' Logout does (csrf.js): the sign-out form posted with
-     * the CSRF token from the XSRF-TOKEN cookie. For a page with no Logout of its own, such as a non-admin's.
+     * the CSRF token from this system's CSRF cookie, whose name /api/branding gives. For a page with no Logout of its
+     * own, such as a non-admin's.
      */
     public void signOut() {
-        ((JavascriptExecutor) driver).executeScript("""
-                const token = decodeURIComponent((document.cookie.match(/(?:^|;\\s*)XSRF-TOKEN=([^;]*)/) || [])[1] || '');
-                const form = document.createElement('form');
-                form.method = 'post';
-                form.action = '/logout';
-                const field = document.createElement('input');
-                field.type = 'hidden';
-                field.name = '_csrf';
-                field.value = token;
-                form.appendChild(field);
-                document.body.appendChild(form);
-                form.submit();
+        ((JavascriptExecutor) driver).executeAsyncScript("""
+                const done = arguments[arguments.length - 1];
+                fetch('/api/branding', { credentials: 'same-origin' }).then((res) => res.json()).then(({ csrfCookie }) => {
+                  const prefix = csrfCookie + '=';
+                  const cookie = document.cookie.split('; ').find((c) => c.startsWith(prefix));
+                  const form = document.createElement('form');
+                  form.method = 'post';
+                  form.action = '/logout';
+                  const field = document.createElement('input');
+                  field.type = 'hidden';
+                  field.name = '_csrf';
+                  field.value = cookie ? decodeURIComponent(cookie.slice(prefix.length)) : '';
+                  form.appendChild(field);
+                  document.body.appendChild(form);
+                  done();
+                  form.submit();
+                });
                 """);
     }
 
@@ -141,7 +163,7 @@ public final class UiBrowser {
     }
 
     public WebDriverWait await() {
-        return new WebDriverWait(driver, Duration.ofSeconds(15));
+        return UiWait.of(driver);
     }
 
     /**
@@ -149,17 +171,29 @@ public final class UiBrowser {
      * land back on the requested page. Any session the browser already had is dropped first.
      */
     public void openAdminUiAs(String username, String password, String path) {
-        signInTo(serverUrl(ADMIN_UI_PATH + path), username, password);
+        signInTo(serverUrl(ADMIN_UI_PATH + path), username, password, true);
+    }
+
+    /**
+     * As openAdminUiAs, but keeping whatever sessions the browser holds at other systems on this host: each names its
+     * cookies for itself, so this server's sign-in leaves theirs alone.
+     *
+     * @param username who signs in
+     * @param password their password
+     * @param path the admin UI page to land on
+     */
+    public void openAdminUiAlsoAs(String username, String password, String path) {
+        signInTo(serverUrl(ADMIN_UI_PATH + path), username, password, false);
     }
 
     /** As openAdminUiAs, for the default UI's page (DEFAULT_UI_PATH). */
     public void openDefaultUiAs(String username, String password) {
-        signInTo(serverUrl(DEFAULT_UI_PATH + "/"), username, password);
+        signInTo(serverUrl(DEFAULT_UI_PATH + "/"), username, password, true);
     }
 
     /** Requests a page, signs in on the login page the server redirects to, and waits to land back on it. */
-    private void signInTo(String url, String username, String password) {
-        if (driver.getCurrentUrl().startsWith("http")) {
+    private void signInTo(String url, String username, String password, boolean signedOutEverywhere) {
+        if (signedOutEverywhere && driver.getCurrentUrl().startsWith("http")) {
             driver.manage().deleteAllCookies();
         }
         restartLogCapture();

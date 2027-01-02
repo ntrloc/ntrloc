@@ -22,7 +22,7 @@ import org.springframework.web.reactive.function.BodyInserters;
 
 /**
  * CSRF protection (SecurityConfig): a write made with the session cookie, which any site can make the browser send,
- * goes through only with the token ntrloc set in the XSRF-TOKEN cookie, sent back as the X-XSRF-TOKEN header or a
+ * goes through only with the token ntrloc set in its CSRF cookie, sent back as the X-XSRF-TOKEN header or a
  * form's _csrf field. A request carrying its own credentials needs none. Writes here: creating a personal access token.
  */
 class CsrfProtectionIntegrationTest extends AbstractIntegrationTest {
@@ -40,7 +40,7 @@ class CsrfProtectionIntegrationTest extends AbstractIntegrationTest {
     void aWriteWithTheSessionAlone_isRefused_andChangesNothing() {
         BrowserSession browser = signedIn(createUser());
 
-        webTestClient.post().uri("/api/pat").cookie("SESSION", browser.session()).bodyValue(NEW_TOKEN).exchange()
+        webTestClient.post().uri("/api/pat").cookie(BrowserSession.SESSION_COOKIE, browser.session()).bodyValue(NEW_TOKEN).exchange()
                 .expectStatus().isForbidden();
 
         assertThat(tokens(browser)).isEmpty();
@@ -60,7 +60,7 @@ class CsrfProtectionIntegrationTest extends AbstractIntegrationTest {
     void aHeaderThatIsntTheCookiesToken_isRefused() {
         BrowserSession browser = signedIn(createUser());
 
-        webTestClient.post().uri("/api/pat").cookie("SESSION", browser.session())
+        webTestClient.post().uri("/api/pat").cookie(BrowserSession.SESSION_COOKIE, browser.session())
                 .cookie(BrowserSession.CSRF_COOKIE, browser.csrf()).header(BrowserSession.CSRF_HEADER, "guessed")
                 .bodyValue(NEW_TOKEN).exchange()
                 .expectStatus().isForbidden();
@@ -82,7 +82,7 @@ class CsrfProtectionIntegrationTest extends AbstractIntegrationTest {
                 .body(BodyInserters.fromFormData("username", email).with("password", PASSWORD)).exchange()
                 .expectStatus().isForbidden().returnResult(Void.class);
 
-        assertThat(refused.getResponseCookies().getFirst("SESSION")).as("no session").isNull();
+        assertThat(refused.getResponseCookies().getFirst(BrowserSession.SESSION_COOKIE)).as("no session").isNull();
         assertThat(BrowserSession.submitSignIn(webTestClient, email, PASSWORD).getResponseHeaders().getFirst(HttpHeaders.LOCATION))
                 .doesNotContain("error");
     }
@@ -92,9 +92,9 @@ class CsrfProtectionIntegrationTest extends AbstractIntegrationTest {
     void signingOut_isAPostWithTheToken() {
         BrowserSession browser = signedIn(createUser());
 
-        webTestClient.get().uri("/logout").cookie("SESSION", browser.session()).exchange();
+        webTestClient.get().uri("/logout").cookie(BrowserSession.SESSION_COOKIE, browser.session()).exchange();
         me(browser).expectStatus().isOk();
-        webTestClient.post().uri("/logout").cookie("SESSION", browser.session()).exchange().expectStatus().isForbidden();
+        webTestClient.post().uri("/logout").cookie(BrowserSession.SESSION_COOKIE, browser.session()).exchange().expectStatus().isForbidden();
         me(browser).expectStatus().isOk();
 
         browser.signOut(webTestClient).expectStatus().is3xxRedirection();
@@ -109,15 +109,15 @@ class CsrfProtectionIntegrationTest extends AbstractIntegrationTest {
 
     private BrowserSession signedIn(String email) {
         var signIn = BrowserSession.submitSignIn(webTestClient, email, PASSWORD);
-        return BrowserSession.of(webTestClient, signIn.getResponseCookies().getFirst("SESSION"));
+        return BrowserSession.of(webTestClient, signIn.getResponseCookies().getFirst(BrowserSession.SESSION_COOKIE));
     }
 
     private WebTestClient.ResponseSpec me(BrowserSession browser) {
-        return webTestClient.get().uri("/api/account/me").cookie("SESSION", browser.session()).exchange();
+        return webTestClient.get().uri("/api/account/me").cookie(BrowserSession.SESSION_COOKIE, browser.session()).exchange();
     }
 
     private List<?> tokens(BrowserSession browser) {
-        return webTestClient.get().uri("/api/pat").cookie("SESSION", browser.session()).exchange()
+        return webTestClient.get().uri("/api/pat").cookie(BrowserSession.SESSION_COOKIE, browser.session()).exchange()
                 .expectStatus().isOk().expectBody(List.class).returnResult().getResponseBody();
     }
 }

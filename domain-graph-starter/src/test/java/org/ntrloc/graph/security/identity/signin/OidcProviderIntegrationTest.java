@@ -86,7 +86,7 @@ class OidcProviderIntegrationTest extends AbstractOidcIntegrationTest {
     void theClientSecret_isEncryptedAtRest_andNeverReturned() {
         String stored = jdbcClient.sql("SELECT s.value_encrypted FROM security_oidc_provider p JOIN secret s ON s.id = p.client_secret_id")
                 .query(String.class).single();
-        String body = webTestClient.get().uri(API).cookie("SESSION", admin).exchange()
+        String body = webTestClient.get().uri(API).cookie(BrowserSession.SESSION_COOKIE, admin).exchange()
                 .expectStatus().isOk().expectBody(String.class).returnResult().getResponseBody();
 
         assertThat(stored).startsWith("v1:").doesNotContain(KeycloakContainers.CLIENT_SECRET);
@@ -96,7 +96,7 @@ class OidcProviderIntegrationTest extends AbstractOidcIntegrationTest {
 
     @Test
     void aProvider_showsTheUrisToRegisterAtTheProvider() {
-        String body = webTestClient.get().uri(API).cookie("SESSION", admin).exchange()
+        String body = webTestClient.get().uri(API).cookie(BrowserSession.SESSION_COOKIE, admin).exchange()
                 .expectStatus().isOk().expectBody(String.class).returnResult().getResponseBody();
 
         assertThat(body)
@@ -140,7 +140,7 @@ class OidcProviderIntegrationTest extends AbstractOidcIntegrationTest {
     void aNonAdmin_canNeitherReadNorChangeProviders() {
         String nonAdmin = logIn("existing.user");
 
-        webTestClient.get().uri(API).cookie("SESSION", nonAdmin).exchange().expectStatus().isForbidden();
+        webTestClient.get().uri(API).cookie(BrowserSession.SESSION_COOKIE, nonAdmin).exchange().expectStatus().isForbidden();
         BrowserSession.of(webTestClient, nonAdmin).on(webTestClient.put().uri(PROVIDER)).bodyValue(provider(false)).exchange()
                 .expectStatus().isForbidden();
         BrowserSession.of(webTestClient, nonAdmin).on(webTestClient.delete().uri(PROVIDER)).exchange().expectStatus().isForbidden();

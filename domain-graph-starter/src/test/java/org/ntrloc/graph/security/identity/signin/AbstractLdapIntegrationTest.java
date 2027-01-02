@@ -89,7 +89,7 @@ public abstract class AbstractLdapIntegrationTest {
     protected ResponseCookie logIn(String username, String password) {
         EntityExchangeResult<Void> result = submitLogin(username, password);
         assertThat(result.getResponseHeaders().getFirst(HttpHeaders.LOCATION)).doesNotContain("error");
-        ResponseCookie session = result.getResponseCookies().getFirst("SESSION");
+        ResponseCookie session = result.getResponseCookies().getFirst(BrowserSession.SESSION_COOKIE);
         assertThat(session).isNotNull();
         return session;
     }

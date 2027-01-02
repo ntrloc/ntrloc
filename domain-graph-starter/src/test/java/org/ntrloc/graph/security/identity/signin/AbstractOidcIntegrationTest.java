@@ -4,6 +4,7 @@
  */
 package org.ntrloc.graph.security.identity.signin;
 
+import org.ntrloc.graph.security.BrowserSession;
 import org.junit.jupiter.api.BeforeEach;
 import org.ntrloc.graph.TestApplication;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -142,14 +143,14 @@ public abstract class AbstractOidcIntegrationTest {
 
         private String csrfToken() {
             return cookies.getCookieStore().get(URI.create(appUrl("/"))).stream()
-                    .filter(cookie -> cookie.getName().equals("XSRF-TOKEN"))
+                    .filter(cookie -> cookie.getName().equals(BrowserSession.CSRF_COOKIE))
                     .map(HttpCookie::getValue)
-                    .findFirst().orElseThrow(() -> new AssertionError("ntrloc set no XSRF-TOKEN cookie"));
+                    .findFirst().orElseThrow(() -> new AssertionError("ntrloc set no " + BrowserSession.CSRF_COOKIE + " cookie"));
         }
 
         public Optional<String> sessionId() {
             return cookies.getCookieStore().get(URI.create(appUrl("/"))).stream()
-                    .filter(cookie -> cookie.getName().equals("SESSION"))
+                    .filter(cookie -> cookie.getName().equals(BrowserSession.SESSION_COOKIE))
                     .map(HttpCookie::getValue)
                     .findFirst();
         }
@@ -174,7 +175,7 @@ public abstract class AbstractOidcIntegrationTest {
     @SuppressWarnings("unchecked")
     protected Map<String, Object> me(String sessionId) {
         return webTestClient.get().uri("/api/account/me")
-                .cookie("SESSION", sessionId)
+                .cookie(BrowserSession.SESSION_COOKIE, sessionId)
                 .exchange()
                 .expectStatus().isOk()
                 .expectBody(Map.class)
@@ -183,7 +184,7 @@ public abstract class AbstractOidcIntegrationTest {
     }
 
     protected WebTestClient.ResponseSpec getAdminPage(String sessionId) {
-        return webTestClient.get().uri("/admin/index.html").cookie("SESSION", sessionId).exchange();
+        return webTestClient.get().uri("/admin/index.html").cookie(BrowserSession.SESSION_COOKIE, sessionId).exchange();
     }
 
     private interface HttpCall<T> {

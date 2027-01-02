@@ -20,7 +20,7 @@ actually works" the way there briefly was mid-migration.
 
 ## SecurityConfig
 
-### `SecurityConfig#securityFilterChain(HttpSecurity, AuthenticationEntryPoint)`
+### `SecurityConfig#securityFilterChain(HttpSecurity, AuthenticationEntryPoint, SystemIdentity)`
 At `.dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()`
 
 An error response from any filter below (e.g. patFilter()'s
@@ -32,7 +32,7 @@ denied too, and the AuthenticationEntryPoint below (a redirect to
 instead of the original 401. Found empirically: three PAT rejection
 tests returned 302 instead of the expected 4xx until this was added.
 
-### `SecurityConfig#securityFilterChain(HttpSecurity, AuthenticationEntryPoint)`
+### `SecurityConfig#securityFilterChain(HttpSecurity, AuthenticationEntryPoint, SystemIdentity)`
 At `.requestMatchers("/admin/**", "/api/admin/**").access((authentication, _) ->`
 
 The admin UI, and the admin API behind it: schema changes, processes,
@@ -41,7 +41,7 @@ security_user.is_admin, read off the principal like every controller's own
 admin check -- never from granted authorities. Those checks stay, as a second
 line; this one means an admin endpoint that forgets its own isn't left open.
 
-### `SecurityConfig#securityFilterChain(HttpSecurity, AuthenticationEntryPoint)`
+### `SecurityConfig#securityFilterChain(HttpSecurity, AuthenticationEntryPoint, SystemIdentity)`
 At `http.saml2Logout(logout -> logout`
 
 The IdP's side of single logout, at SamlProviderService.SLO_PATH: its response to ntrloc's
@@ -50,7 +50,7 @@ logout is logoutSuccessHandler()'s job, on POST /logout, so Spring's own
 POST-only trigger is moved off /logout, where it would answer an IdP without single
 logout with a bare 401.
 
-### `SecurityConfig#securityFilterChain(HttpSecurity, AuthenticationEntryPoint)`
+### `SecurityConfig#securityFilterChain(HttpSecurity, AuthenticationEntryPoint, SystemIdentity)`
 At `http.addFilterAt(patFilter(), BasicAuthenticationFilter.class);`
 
 Bearer-token (PAT) auth is checked fresh on every request via the Authorization header,

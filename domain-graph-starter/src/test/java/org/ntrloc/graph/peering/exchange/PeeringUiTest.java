@@ -9,6 +9,7 @@ import static org.awaitility.Awaitility.await;
 import static org.ntrloc.graph.peering.exchange.PeeringDomain.Lend.placeholders;
 
 import java.time.Duration;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -41,9 +42,10 @@ class PeeringUiTest implements UiBrowser.Holder {
     private PeeringDomain target;
     private PeeringDomain.LocalLogin sourceAdmin;
     private PeeringDomain.LocalLogin targetAdmin;
-    /** The browser, signed in at one domain: the one acting. */
+    /** One browser, signed in at both domains; this is it at the one acting. */
     private UiBrowser browser;
     private PeeringDomain at;
+    private final Set<PeeringDomain> signedIn = new HashSet<>();
     private String testName;
     private int pageLoads;
     private String book;
@@ -323,8 +325,8 @@ class PeeringUiTest implements UiBrowser.Holder {
     }
 
     /**
-     * The Peering screen at this domain, freshly loaded, signed in as its admin. The browser takes one session at a
-     * time, so going to the other domain starts a new one there.
+     * The Peering screen at this domain, freshly loaded, signed in as its admin. One browser holds a session at each
+     * domain, as it can now that each names its cookies for itself, so each is signed in to once.
      */
     private PeeringPage peeringAt(PeeringDomain domain) {
         signInAt(domain);
@@ -334,10 +336,11 @@ class PeeringUiTest implements UiBrowser.Holder {
     private void signInAt(PeeringDomain domain) {
         saveCoverageSoFar();
         if (domain != at) {
-            if (browser != null) browser.quit();
-            browser = new UiBrowser(domain.port());
-            PeeringDomain.LocalLogin admin = domain == source ? sourceAdmin : targetAdmin;
-            browser.openAdminUiAs(admin.email(), admin.password(), "/peering");
+            browser = browser == null ? new UiBrowser(domain.port()) : browser.at(domain.port());
+            if (signedIn.add(domain)) {
+                PeeringDomain.LocalLogin admin = domain == source ? sourceAdmin : targetAdmin;
+                browser.openAdminUiAlsoAs(admin.email(), admin.password(), "/peering");
+            }
             at = domain;
         }
     }

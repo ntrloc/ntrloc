@@ -7,6 +7,7 @@ import { createRoot } from 'react-dom/client'
 import { BrowserRouter } from 'react-router-dom'
 import './index.css'
 import App from './App.jsx'
+import { loadCsrfCookieName } from './global/csrf'
 
 /** The mount path the server put in <base href> (/ui/), without its trailing slash, as the router's basename. */
 function resolveBasename() {
@@ -14,6 +15,7 @@ function resolveBasename() {
   return href === '/' ? href : href.replace(/\/$/, '')
 }
 
+await loadCsrfCookieName()
 createRoot(document.getElementById('root')).render(
   <StrictMode>
     <BrowserRouter basename={resolveBasename()}>

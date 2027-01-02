@@ -4,6 +4,7 @@
  */
 package org.ntrloc.graph.security.identity.signin;
 
+import org.ntrloc.graph.security.BrowserSession;
 import org.junit.jupiter.api.Test;
 import org.ntrloc.graph.TestDatabases;
 import org.ntrloc.graph.security.identity.user.UserStore;
@@ -52,9 +53,9 @@ class SamlLoginIntegrationTest extends AbstractSamlIntegrationTest {
     void theSessionCookie_leavesSameSiteToTheBrowser_soTheIdpsPostCarriesIt() {
         String setCookie = webTestClient.get().uri("/saml2/authenticate/" + REGISTRATION_ID).exchange()
                 .returnResult(Void.class).getResponseHeaders().get("Set-Cookie").stream()
-                .filter(cookie -> cookie.startsWith("SESSION=")).findFirst().orElseThrow();
+                .filter(cookie -> cookie.startsWith(BrowserSession.SESSION_COOKIE + "=")).findFirst().orElseThrow();
 
-        assertThat(setCookie).startsWith("SESSION=").doesNotContainIgnoringCase("SameSite");
+        assertThat(setCookie).startsWith(BrowserSession.SESSION_COOKIE + "=").doesNotContainIgnoringCase("SameSite");
     }
 
     @Test
@@ -168,7 +169,7 @@ class SamlLoginIntegrationTest extends AbstractSamlIntegrationTest {
     }
 
     private void assertSessionEnded(String session) {
-        webTestClient.get().uri("/api/account/me").cookie("SESSION", session).exchange()
+        webTestClient.get().uri("/api/account/me").cookie(BrowserSession.SESSION_COOKIE, session).exchange()
                 .expectStatus().is3xxRedirection();
     }
 

@@ -4,10 +4,8 @@
  */
 package org.ntrloc.ui;
 
-import java.time.Duration;
 
 import org.openqa.selenium.By;
-import org.openqa.selenium.StaleElementReferenceException;
 import org.openqa.selenium.WebDriver;
 import org.openqa.selenium.WebElement;
 import org.openqa.selenium.support.ui.ExpectedConditions;
@@ -59,8 +57,6 @@ class UserMenuPage {
     }
 
     private WebDriverWait await() {
-        var wait = new WebDriverWait(driver, Duration.ofSeconds(15));
-        wait.ignoring(StaleElementReferenceException.class);
-        return wait;
+        return UiWait.of(driver);
     }
 }

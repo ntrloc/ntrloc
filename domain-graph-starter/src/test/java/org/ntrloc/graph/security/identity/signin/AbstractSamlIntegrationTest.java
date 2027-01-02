@@ -4,6 +4,7 @@
  */
 package org.ntrloc.graph.security.identity.signin;
 
+import org.ntrloc.graph.security.BrowserSession;
 import org.junit.jupiter.api.BeforeEach;
 import org.ntrloc.graph.TestApplication;
 import org.ntrloc.graph.security.identity.signin.SamlProviderStore.KeyRole;
@@ -151,9 +152,9 @@ public abstract class AbstractSamlIntegrationTest {
 
         private String csrfToken() {
             return cookies.getCookieStore().get(URI.create(appUrl("/"))).stream()
-                    .filter(cookie -> cookie.getName().equals("XSRF-TOKEN"))
+                    .filter(cookie -> cookie.getName().equals(BrowserSession.CSRF_COOKIE))
                     .map(HttpCookie::getValue)
-                    .findFirst().orElseThrow(() -> new AssertionError("ntrloc set no XSRF-TOKEN cookie"));
+                    .findFirst().orElseThrow(() -> new AssertionError("ntrloc set no " + BrowserSession.CSRF_COOKIE + " cookie"));
         }
 
         /** Opens a URL, following it as far as a browser would; returns the final response. */
@@ -185,7 +186,7 @@ public abstract class AbstractSamlIntegrationTest {
 
         public Optional<String> sessionId() {
             return cookies.getCookieStore().get(URI.create(appUrl("/"))).stream()
-                    .filter(cookie -> cookie.getName().equals("SESSION"))
+                    .filter(cookie -> cookie.getName().equals(BrowserSession.SESSION_COOKIE))
                     .map(HttpCookie::getValue)
                     .findFirst();
         }
@@ -229,7 +230,7 @@ public abstract class AbstractSamlIntegrationTest {
     @SuppressWarnings("unchecked")
     protected Map<String, Object> me(String sessionId) {
         return webTestClient.get().uri("/api/account/me")
-                .cookie("SESSION", sessionId)
+                .cookie(BrowserSession.SESSION_COOKIE, sessionId)
                 .exchange()
                 .expectStatus().isOk()
                 .expectBody(Map.class)

@@ -4,6 +4,7 @@
  */
 package org.ntrloc.graph.runtime.cluster;
 
+import org.ntrloc.graph.runtime.startup.SystemIdentity;
 import org.ntrloc.graph.security.BrowserSession;
 import com.zaxxer.hikari.HikariDataSource;
 import org.springframework.jdbc.UncategorizedSQLException;
@@ -251,7 +252,7 @@ class ClusterIntegrationTest {
             me(a, session.getValue()).expectStatus().isOk();
             me(b, session.getValue()).expectStatus().isOk();
 
-            BrowserSession.of(b, session).signOut(b).expectStatus().is3xxRedirection();
+            BrowserSession.of(b, CLUSTER, session.getValue()).signOut(b).expectStatus().is3xxRedirection();
 
             me(a, session.getValue()).expectStatus().is3xxRedirection();
             me(b, session.getValue()).expectStatus().is3xxRedirection();
@@ -357,7 +358,7 @@ class ClusterIntegrationTest {
             HttpResponse<String> response = new SsoBrowser(loadBalancer).signInLocally(email, PASSWORD);
 
             assertThat(response.headers().allValues("Set-Cookie"))
-                    .anySatisfy(cookie -> assertThat(cookie).startsWith("SESSION=").containsIgnoringCase("; Secure"));
+                    .anySatisfy(cookie -> assertThat(cookie).startsWith(CLUSTER.sessionCookieName() + "=").containsIgnoringCase("; Secure"));
         }
 
         @Test
@@ -712,6 +713,8 @@ class ClusterIntegrationTest {
         }
     }
 
+    /** The system the cluster's nodes run: the test configuration's name, in an environment of its own. */
+    static final SystemIdentity CLUSTER = new SystemIdentity("domain-graph", "cluster-test");
     private static final String CRASHING_NODE = "ntrloc-crashing-node";
 
     private static ConfigurableApplicationContext startNode(int hazelcastPort, String members, boolean seed, String... more) {
@@ -721,7 +724,7 @@ class ClusterIntegrationTest {
                 "--spring.datasource.username=" + TestDatabases.username(),
                 "--spring.datasource.password=" + TestDatabases.password(),
                 "--graph.test.seed-data=" + seed,
-                "--graph.environment=cluster-test",
+                "--graph.environment=" + CLUSTER.environment(),
                 "--cluster.strategy=tcp-ip",
                 "--cluster.port=" + hazelcastPort,
                 "--cluster.tcp-ip.members=" + members,
@@ -811,13 +814,13 @@ class ClusterIntegrationTest {
     }
 
     private static ResponseCookie logIn(WebTestClient node, String email) {
-        ResponseCookie session = BrowserSession.submitSignIn(node, email, PASSWORD).getResponseCookies().getFirst("SESSION");
+        ResponseCookie session = BrowserSession.submitSignIn(node, CLUSTER, email, PASSWORD).getResponseCookies().getFirst(CLUSTER.sessionCookieName());
         assertThat(session).isNotNull();
         return session;
     }
 
     private static WebTestClient.ResponseSpec me(WebTestClient node, String session) {
-        return node.get().uri("/api/account/me").cookie("SESSION", session).exchange();
+        return node.get().uri("/api/account/me").cookie(CLUSTER.sessionCookieName(), session).exchange();
     }
 
     /**

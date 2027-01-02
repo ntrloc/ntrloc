@@ -4,6 +4,7 @@
  */
 package org.ntrloc.graph.security.identity.signin;
 
+import org.ntrloc.graph.security.BrowserSession;
 import org.junit.jupiter.api.Test;
 import org.ntrloc.graph.TestDatabases;
 import org.ntrloc.graph.security.identity.user.UserStore;
@@ -121,7 +122,7 @@ class OidcLoginIntegrationTest extends AbstractOidcIntegrationTest {
         String session = browser.logIn("resync.user", OIDC_PASSWORD).sessionId().orElseThrow();
 
         assertThat(browser.logOut()).endsWith("/login");
-        webTestClient.get().uri("/api/account/me").cookie("SESSION", session).exchange()
+        webTestClient.get().uri("/api/account/me").cookie(BrowserSession.SESSION_COOKIE, session).exchange()
                 .expectStatus().is3xxRedirection();
         assertThat(browser.keycloakAsksForPassword()).isTrue();
     }

@@ -4,6 +4,7 @@
  */
 package org.ntrloc.graph.security.enforcement;
 
+import org.ntrloc.graph.runtime.startup.SystemIdentity;
 import org.ntrloc.graph.security.identity.IdentityProperties;
 import org.ntrloc.graph.security.identity.signin.LdapConfigurationService;
 import org.ntrloc.graph.security.identity.signin.NtrlocLdapAuthenticationProvider;
@@ -132,13 +133,15 @@ public class SecurityConfig {
      *
      * @param http the HTTP security to configure
      * @param entryPoint where an unauthenticated browser is sent
+     * @param identity names the CSRF cookie
      * @return the filter chain
      * @throws Exception when the chain can't be built
      */
     @Bean
     public SecurityFilterChain securityFilterChain(
             HttpSecurity http,
-            AuthenticationEntryPoint entryPoint) throws Exception {
+            AuthenticationEntryPoint entryPoint,
+            SystemIdentity identity) throws Exception {
         // Username/password providers, tried in this order by the one AuthenticationManager that
         // HttpSecurity builds -- which also holds the OAuth2 login providers oauth2Login() registers
         // (so this must never be replaced by an explicit http.authenticationManager(...)). A
@@ -150,7 +153,7 @@ public class SecurityConfig {
 
         http
                 .csrf(csrf -> csrf
-                        .csrfTokenRepository(CookieCsrfTokenRepository.withHttpOnlyFalse())
+                        .csrfTokenRepository(csrfTokens(identity))
                         .csrfTokenRequestHandler(new CsrfTokenRequestAttributeHandler())
                         .requireCsrfProtectionMatcher(SESSION_WRITES))
                 .authorizeHttpRequests(auth -> auth
@@ -336,5 +339,12 @@ public class SecurityConfig {
                 chain.doFilter(request, response);
             }
         };
+    }
+
+    /** The CSRF token in a cookie the UIs read, named for this system so another on the same host keeps its own. */
+    private static CookieCsrfTokenRepository csrfTokens(SystemIdentity identity) {
+        CookieCsrfTokenRepository tokens = CookieCsrfTokenRepository.withHttpOnlyFalse();
+        tokens.setCookieName(identity.csrfCookieName());
+        return tokens;
     }
 }

@@ -221,7 +221,7 @@ class SamlProviderIntegrationTest extends AbstractSamlIntegrationTest {
         String email = "local-" + UUID.randomUUID() + "@example.com";
         var user = userStore.createUser("Local User", email, isAdmin);
         userStore.createLocalCredentials(user.id(), "{bcrypt}" + new BCryptPasswordEncoder().encode("local-secret"));
-        return BrowserSession.submitSignIn(webTestClient, email, "local-secret").getResponseCookies().getFirst("SESSION");
+        return BrowserSession.submitSignIn(webTestClient, email, "local-secret").getResponseCookies().getFirst(BrowserSession.SESSION_COOKIE);
     }
 
     private static Map<String, Object> request(boolean enabled) {

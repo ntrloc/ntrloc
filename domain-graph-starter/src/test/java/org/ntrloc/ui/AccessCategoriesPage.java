@@ -7,13 +7,11 @@ package org.ntrloc.ui;
 import static org.ntrloc.ui.SchemaPage.text;
 import static org.ntrloc.ui.SchemaPage.texts;
 
-import java.time.Duration;
 import java.util.List;
 
 import org.openqa.selenium.By;
 import org.openqa.selenium.JavascriptExecutor;
 import org.openqa.selenium.Keys;
-import org.openqa.selenium.StaleElementReferenceException;
 import org.openqa.selenium.WebDriver;
 import org.openqa.selenium.WebElement;
 import org.openqa.selenium.interactions.Actions;
@@ -566,11 +564,7 @@ class AccessCategoriesPage {
         return this;
     }
 
-    /**
-     * A re-render can replace an element while a wait is reading it (a category change re-renders the list once
-     * locally, then again when its accessChanged event arrives); try again rather than fail.
-     */
     private WebDriverWait await() {
-        return (WebDriverWait) new WebDriverWait(driver, Duration.ofSeconds(15)).ignoring(StaleElementReferenceException.class);
+        return UiWait.of(driver);
     }
 }
